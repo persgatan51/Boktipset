@@ -1,9 +1,14 @@
 // Boktipset – app.js (ES-modul, inget byggsteg)
 import CONFIG from './config.js';
 
-const WEB_VERSION = '1.0.0';
+const WEB_VERSION = '1.1.0';
 // Ändringslogg (nyast överst). Uppdatera vid varje ändring som märks för användaren.
 const CHANGELOG = [
+  { v: '1.1.0', d: '2026-12-09', t: 'Nytt utseende för mobilen', p: [
+    'Flikar längst ner: Tips, Hyllan, Sök och Profil.',
+    'Omslag på tipsen och i hyllan, hämtade från Google Books.',
+    'Inställningar, Gemini-nyckel och utloggning finns nu under Profil.'
+  ] },
   { v: '1.0.0', d: '2026-12-09', t: 'Boktipset som egen app', p: [
     'Boktipset är nu en egen app som du kan lägga på hemskärmen.',
     'Logga in med samma konto som i PT-kingen. Hyllan, favoritförfattarna och tipsen från förra versionen är kvar.',
@@ -37,7 +42,7 @@ function personName(c) {
 }
 
 /* ---------- tillstånd ---------- */
-const EMPTY = () => ({ books: [], authors: [], style: '', tips: [], analysis: '', feedback: {}, recent: [], geminiKey: '' });
+const EMPTY = () => ({ books: [], authors: [], style: '', tips: [], analysis: '', feedback: {}, recent: [], geminiKey: '', covers: {} });
 let state = EMPTY();
 let user = null, saveTimer = null, lastNew = null, loaded = false;
 const lsKey = () => 'bt-state-' + (user?.id || 'anon');
@@ -99,7 +104,7 @@ async function libris(tool, args) {
 const GEMINI_MODELS = ['gemini-flash-latest', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
 async function gemini(prompt) {
   const key = (state.geminiKey || '').trim();
-  if (!key) { const e = new Error('Lägg in din Gemini-nyckel under ⋯ uppe till höger.'); e.code = 'no_key'; throw e; }
+  if (!key) { const e = new Error('Lägg in din Gemini-nyckel under Profil.'); e.code = 'no_key'; throw e; }
   let last = '';
   for (const model of GEMINI_MODELS) {
     const call = () => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
@@ -118,13 +123,61 @@ async function gemini(prompt) {
       if (!m) throw new Error('Kunde inte tolka svaret från Gemini.');
       return JSON.parse(m[0]);
     }
-    if (r.status === 400 && /API key/i.test(j.error?.message || '')) throw new Error('Gemini godkände inte nyckeln. Kolla den under ⋯.');
+    if (r.status === 400 && /API key/i.test(j.error?.message || '')) throw new Error('Gemini godkände inte nyckeln. Kolla den under Profil.');
     last = j.error?.message || String(r.status);
     if (![429, 404, 403, 500, 503].includes(r.status)) break;
   }
   throw new Error(/quota|429|exhausted/i.test(last) ? 'Dagens gratisanrop till Gemini är slut. Försök igen i morgon.'
     : /overload|unavailable|503|500/i.test(last) ? 'Gemini är överbelastat just nu. Försök igen om en stund.' : 'Gemini: ' + last);
 }
+
+/* ---------- omslag (Google Books via Libris-funktionen, sparas i profilen) ---------- */
+const ckey = (t, a) => norm(t) + '|' + norm(a);
+function coverHtml(t, a) {
+  const k = ckey(t, a), u = safeUrl(state.covers?.[k]);
+  if (!(k in (state.covers || {}))) queueCover(t, a);
+  return u ? `<img class="mini" alt="" loading="lazy" referrerpolicy="no-referrer" data-ck="${esc(k)}" src="${esc(u)}">`
+    : `<div class="mini" data-ck="${esc(k)}" style="background:${col(t + a)}"></div>`;
+}
+const cq = [], cpending = new Set(); let cactive = 0;
+function queueCover(t, a) {
+  const k = ckey(t, a); if (cpending.has(k)) return;
+  cpending.add(k); cq.push({ t, a, k }); pumpCovers();
+}
+function pumpCovers() {
+  while (cactive < 2 && cq.length) {
+    const { t, a, k } = cq.shift(); cactive++;
+    libris('bok_detaljer', { titel: String(t), forfattare: String(a || '') })
+      .then(p => safeUrl(p?.omslag_url) || '').catch(() => null)
+      .then(u => {
+        cactive--;
+        if (u !== null) {
+          state.covers = state.covers || {}; state.covers[k] = u;
+          if (u) document.querySelectorAll(`[data-ck="${CSS.escape(k)}"]`).forEach(el => {
+            const img = document.createElement('img');
+            Object.assign(img, { className: 'mini', alt: '', loading: 'lazy', referrerPolicy: 'no-referrer', src: u }); img.dataset.ck = k;
+            el.replaceWith(img);
+          });
+          clearTimeout(coverSave); coverSave = setTimeout(save, 3000);
+        }
+        pumpCovers();
+      });
+  }
+}
+let coverSave = null;
+
+/* ---------- flikar ---------- */
+const TABS = { tips: 'Tips', hylla: 'Hyllan', sok: 'Sök', profil: 'Profil' };
+function showTab(name) {
+  if (!TABS[name]) name = 'tips';
+  for (const k of Object.keys(TABS)) $('view-' + k).hidden = k !== name;
+  document.querySelectorAll('.tabbar [data-tab]').forEach(b => { if (b.dataset.tab === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  $('viewTitle').textContent = TABS[name];
+  if (name === 'profil') renderSettings();
+  try { localStorage.setItem('bt-tab', name); } catch (e) { }
+  window.scrollTo(0, 0);
+}
+document.querySelector('.tabbar').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) showTab(b.dataset.tab); });
 
 /* ---------- hylla och smak ---------- */
 function renderShelf() {
@@ -141,7 +194,7 @@ function renderShelf() {
   $('count').textContent = n ? `${n} ${n === 1 ? 'bok' : 'böcker'} på hyllan` : 'Hyllan är tom än så länge';
 }
 function renderTaste() {
-  $('books').innerHTML = state.books.map(b => `<li><span class="dot" style="background:${col(b.title + b.author)}"></span><div class="bk"><button class="stitle" data-shelf="${esc(b.id)}"><b>${esc(b.title)}</b></button>${b.author ? ` <span>· <button class="alink" data-author="${esc(b.author)}">${esc(b.author)}</button></span>` : ''}${b.why ? `<em>${esc(b.why)}</em>` : ''}</div><button class="x" aria-label="Ta bort ${esc(b.title)}" data-rm="${esc(b.id)}">×</button></li>`).join('');
+  $('books').innerHTML = [...state.books].reverse().map(b => `<li>${coverHtml(b.title, b.author)}<div><button class="stitle" data-shelf="${esc(b.id)}"><b>${esc(b.title)}</b></button>${b.author ? `<div class="meta"><button class="alink" data-author="${esc(b.author)}">${esc(b.author)}</button></div>` : ''}${b.why ? `<em>${esc(b.why)}</em>` : ''}</div><button class="x" aria-label="Ta bort ${esc(b.title)}" data-rm="${esc(b.id)}">×</button></li>`).join('');
   $('authors').innerHTML = state.authors.map((a, i) => `<span class="chip"><button class="alink" data-author="${esc(a)}">${esc(a)}</button><button class="x" aria-label="Ta bort ${esc(a)}" data-ra="${i}">×</button></span>`).join('');
   if (document.activeElement !== $('style')) $('style').value = state.style || '';
 }
@@ -154,7 +207,7 @@ function renderTips() {
   }
   t.innerHTML = (state.analysis ? `<p class="analysis">${esc(state.analysis)}</p>` : '') + state.tips.map((r, i) => {
     const key = (r.titel + '|' + r.forfattare).toLowerCase(), f = state.feedback[key]?.v;
-    return `<article class="tip"><div class="mini" style="background:${col(r.titel + r.forfattare)}"></div><div><h3><button class="stitle" data-tipbok="${i}">${esc(r.titel)}</button></h3><div class="by"><button class="alink" data-author="${esc(r.forfattare)}">${esc(r.forfattare)}</button>${r.ar ? ' · ' + esc(r.ar) : ''}</div><p>${esc(r.varfor)}</p>${r.stil ? `<div class="style">Stil: ${esc(r.stil)}</div>` : ''}<div class="fb">${FB.map(([v, l]) => `<button data-fb="${i}" data-v="${v}" class="${f === v ? 'on' : ''}">${l}</button>`).join('')}</div></div></article>`;
+    return `<article class="tip">${coverHtml(r.titel, r.forfattare)}<div><h3><button class="stitle" data-tipbok="${i}">${esc(r.titel)}</button></h3><div class="by"><button class="alink" data-author="${esc(r.forfattare)}">${esc(r.forfattare)}</button>${r.ar ? ' · ' + esc(r.ar) : ''}</div><p>${esc(r.varfor)}</p>${r.stil ? `<div class="style">Stil: ${esc(r.stil)}</div>` : ''}<div class="fb">${FB.map(([v, l]) => `<button data-fb="${i}" data-v="${v}" class="${f === v ? 'on' : ''}">${l}</button>`).join('')}</div></div></article>`;
   }).join('');
 }
 function render() { renderShelf(); renderTaste(); renderTips(); }
@@ -216,8 +269,7 @@ function mergeInfo(list, info) {
 }
 
 function openResults(html) {
-  $('results').hidden = false; $('resBox').innerHTML = html;
-  $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  showTab('sok'); $('resBox').innerHTML = html;
 }
 function remember(q) { state.recent = [q, ...(state.recent || []).filter(x => norm(x) !== norm(q))].slice(0, 8); save(); }
 
@@ -303,7 +355,7 @@ function aRow({ b, i }, del) {
 }
 function renderResults() {
   const box = $('resBox'), r = lastRes; if (!r) return;
-  $('results').hidden = false;
+  if ($('view-sok').hidden) showTab('sok');
   const head = `<div class="reshead"><div><h2>${esc(r.rubrik)}</h2>${r.beskrivning ? `<p>${esc(r.beskrivning)}</p>` : ''}</div><div class="actions" style="margin:0">${r.typ === 'forfattare' ? `<button data-addauth="1">${state.authors.includes(r.namn) ? 'Favoritförfattare ✓' : 'Lägg till som favorit'}</button><button data-like="-1">Tips som liknar</button>` : ''}${(r.authors || []).map(a => `<button class="pri" data-author="${esc(a)}">Alla böcker av ${esc(a)}</button>`).join('')}<button class="x" aria-label="Stäng sökresultat" data-close="1">×</button></div></div>`;
   if (r.typ === 'forfattare') {
     const fe = document.activeElement && document.activeElement.id === 'afq';
@@ -316,7 +368,7 @@ function renderResults() {
 }
 $('resBox').addEventListener('input', e => { if (e.target.id === 'afq') { afilter = e.target.value; renderAuthorList(); } });
 $('resBox').addEventListener('click', e => {
-  if (e.target.closest('[data-close]')) { $('results').hidden = true; return; }
+  if (e.target.closest('[data-close]')) { $('resBox').innerHTML = ''; lastRes = null; $('q').value = ''; return; }
   const r = lastRes; if (!r) return;
   const vw = e.target.closest('[data-view]'); if (vw) { aview = vw.dataset.view; renderResults(); return; }
   const bk = e.target.closest('[data-bok]'); if (bk) { const b = r.bocker[+bk.dataset.bok]; if (b) openBook(b); return; }
@@ -384,7 +436,7 @@ $('bokDlg').addEventListener('click', e => {
 /* ---------- tips ---------- */
 async function getTips(focus = '') {
   const st = $('tipStatus'); st.className = 'status';
-  if (focus) $('h-tips').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  showTab('tips');
   if (!focus && !state.books.length && !state.authors.length && !state.style.trim()) { st.textContent = 'Lägg till minst en bok, en författare eller en stilbeskrivning först.'; return; }
   const fbList = Object.values(state.feedback);
   const prompt = `Du är en kunnig, beläst bokhandlare. Ge bokrekommendationer på svenska.
@@ -479,30 +531,34 @@ $('q').addEventListener('blur', () => setTimeout(() => { if (document.activeElem
 $('sugg').addEventListener('mousedown', e => { const li = e.target.closest('[data-sg]'); if (li) { e.preventDefault(); pickSugg(sItems[+li.dataset.sg]); } });
 $('searchForm').addEventListener('submit', e => { e.preventDefault(); hideSugg(); runSearch($('q').value); });
 
-/* ---------- meny: nyckel, ändringslogg, utloggning ---------- */
-function openMenu(extra = '') {
-  $('menuBody').innerHTML = `<div class="reshead"><h2>Inställningar</h2><button class="x" data-mclose="1" aria-label="Stäng">×</button></div>
-  ${extra}
-  <p class="hint" style="margin-top:8px">Inloggad som ${esc(user?.email || '')}</p>
+/* ---------- profil: nyckel, ändringslogg, utloggning ---------- */
+function renderSettings() {
+  $('settings').innerHTML = `<h2>Inställningar</h2>
+  <p class="hint" style="margin-top:4px">Inloggad som ${esc(user?.email || '')}</p>
   <label for="gKey">Gemini API-nyckel (gratis, ger boktipsen)</label>
   <input id="gKey" autocomplete="off" spellcheck="false" placeholder="AIza…" value="${esc(state.geminiKey || '')}">
   <p class="hint" style="margin-top:6px">Samma nyckel som i Skivbacken fungerar. Ny nyckel skapar du på <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. Den sparas på ditt konto.</p>
-  <div class="actions"><button class="pri" data-msave="1">Spara</button><button data-logout="1">Logga ut</button></div>
-  <div class="cl"><h2 style="margin-top:24px;font-size:20px">Vad är nytt</h2>${CHANGELOG.map(c => `<h3>${esc(c.v)} · ${esc(c.d)} · ${esc(c.t)}</h3><ul>${c.p.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`).join('')}</div>
+  <div class="actions"><button class="pri" data-msave="1">Spara nyckel</button><button data-logout="1">Logga ut</button></div>
+  <div class="status" id="setMsg"></div>
+  <details class="cl" style="margin-top:20px"><summary style="cursor:pointer;font-weight:600">Vad är nytt</summary>${CHANGELOG.map(c => `<h3>${esc(c.v)} · ${esc(c.d)} · ${esc(c.t)}</h3><ul>${c.p.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`).join('')}</details>
   <p class="note">Boktipset ${WEB_VERSION}</p>`;
+}
+$('settings').addEventListener('click', async e => {
+  if (e.target.closest('[data-msave]')) { state.geminiKey = $('gKey').value.trim(); save(); $('setMsg').textContent = state.geminiKey ? 'Nyckeln är sparad.' : 'Nyckeln är borttagen.'; return; }
+  if (e.target.closest('[data-logout]')) { await sb.auth.signOut(); }
+});
+function openPasswordDialog() {
+  $('menuBody').innerHTML = `<div class="reshead"><h2>Välj nytt lösenord</h2><button class="x" data-mclose="1" aria-label="Stäng">×</button></div><input id="newPw" type="password" autocomplete="new-password" style="margin-top:12px"><div class="actions"><button class="pri" data-newpw="1">Spara lösenord</button></div><div class="status" id="pwMsg"></div>`;
   const d = $('menuDlg'); if (!d.open) d.showModal();
 }
-$('menuBtn').addEventListener('click', () => openMenu());
 $('menuDlg').addEventListener('click', async e => {
   const d = $('menuDlg');
   if (e.target === d || e.target.closest('[data-mclose]')) { d.close(); return; }
-  if (e.target.closest('[data-msave]')) { state.geminiKey = $('gKey').value.trim(); save(); d.close(); return; }
-  if (e.target.closest('[data-logout]')) { d.close(); await sb.auth.signOut(); return; }
   if (e.target.closest('[data-newpw]')) {
     const pw = $('newPw').value;
     if (pw.length < 6) { $('pwMsg').textContent = 'Minst 6 tecken.'; return; }
     const { error } = await sb.auth.updateUser({ password: pw });
-    $('pwMsg').textContent = error ? error.message : 'Lösenordet är bytt.';
+    $('pwMsg').textContent = error ? error.message : 'Lösenordet är bytt. Det gäller även i PT-kingen.';
   }
 });
 
@@ -537,11 +593,12 @@ function showApp(u) {
   user = u;
   $('loginView').hidden = !!u; $('appView').hidden = !u;
   if (u && changed) loadProfile();
-  if (!u) { state = EMPTY(); lastRes = null; $('results').hidden = true; }
+  if (!u) { state = EMPTY(); lastRes = null; $('resBox').innerHTML = ''; }
+  if (u && changed) { let t = 'tips'; try { t = localStorage.getItem('bt-tab') || 'tips'; } catch (e) { } showTab(t); }
 }
 sb.auth.onAuthStateChange((event, session) => {
   showApp(session?.user || null);
-  if (event === 'PASSWORD_RECOVERY') openMenu(`<div class="panel" style="margin-top:12px"><label for="newPw" style="margin-top:0">Välj nytt lösenord</label><input id="newPw" type="password" autocomplete="new-password"><div class="actions"><button class="pri" data-newpw="1">Spara lösenord</button></div><div class="status" id="pwMsg"></div></div>`);
+  if (event === 'PASSWORD_RECOVERY') openPasswordDialog();
 });
 sb.auth.getSession().then(({ data }) => showApp(data.session?.user || null));
 

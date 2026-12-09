@@ -70,7 +70,7 @@ ul.books li:last-child{border-bottom:0}
 .inline{display:flex;gap:8px}
 .inline input{flex:1}
 .tipshead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px;margin-bottom:12px}
-.analysis{border-left:4px solid var(--acc);padding:4px 0 4px 14px;margin:0 0 18px;font-size:16px}
+.analysis{border-left:4px solid var(--acc);padding:4px 0 4px 14px;margin:16px 0 18px;font-size:15px;color:var(--mute)}
 .tip{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;padding:16px 0;border-top:1px solid var(--line)}
 .tip .mini{width:44px;height:64px;border-radius:2px 4px 4px 2px;box-shadow:inset 5px 0 0 rgba(0,0,0,.2);object-fit:cover}
 .tip h3{font:400 20px/1.2 "Young Serif",Georgia,serif;margin:0}
@@ -139,6 +139,39 @@ dialog.dlg::backdrop{background:rgba(0,0,0,.45)}
 .syncs{font-size:13px;color:var(--mute)}
 @media(prefers-reduced-motion:no-preference){.spine.new{animation:slide .5s ease-out}}
 @keyframes slide{from{opacity:0;translate:0 -30px}to{opacity:1;translate:0 0}}
+
+/* Mobil: flikar längst ner */
+.top{position:sticky;top:0;z-index:15;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top,0px)}
+.topin{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px}
+.top h1{font-size:28px}
+body{padding-top:0}
+.view{padding-block:16px calc(96px + env(safe-area-inset-bottom,0px))}
+.view .wrap{max-width:760px}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(4,1fr);background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+.tabbar button{border:0;border-radius:0;background:none;min-height:60px;padding:6px 0 8px;display:flex;flex-direction:column;align-items:center;gap:2px;font:600 12px Inter,sans-serif;color:var(--mute)}
+.tabbar button .ti{font-size:22px;line-height:1;filter:grayscale(1);opacity:.7}
+.tabbar button[aria-current=page]{color:var(--acc)}
+.tabbar button[aria-current=page] .ti{filter:none;opacity:1}
+.tipsbar{display:flex;gap:8px}
+.tipsbar select{flex:1}
+.tipsbar button{flex:0 0 auto}
+.tip{grid-template-columns:64px minmax(0,1fr)}
+.tip .mini{width:64px;height:96px;border-radius:3px}
+img.mini{box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.addbox{margin-top:20px;border:1px solid var(--line);border-radius:10px;padding:0 16px;background:var(--panel)}
+.addbox summary{cursor:pointer;font-weight:600;padding:14px 0;color:var(--acc);list-style:none}
+.addbox[open]{padding-bottom:16px}
+ul.shelflist{list-style:none;padding:0;margin:16px 0 0}
+.shelflist li{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.shelflist .mini{width:48px;height:72px;border-radius:3px;object-fit:cover;box-shadow:inset 4px 0 0 rgba(0,0,0,.2)}
+.shelflist b{font:400 18px/1.25 "Young Serif",Georgia,serif}
+.shelflist .meta{color:var(--mute);font-size:14px}
+.shelflist em{display:block;color:var(--mute);font-size:14px;font-style:normal}
+.view .search{max-width:none;margin-bottom:12px}
+#resBox:empty::before{content:"Sök på en författare för att se alla böcker, eller på en titel för att hitta boken.";display:block;color:var(--mute);padding:20px 2px}
+#resBox:not(:empty){border:1px solid var(--line);border-radius:10px;padding:16px;background:var(--panel)}
+.view .panel{margin-bottom:16px}
+.spines{min-height:180px}
 </style>
 </head>
 <body>
@@ -160,67 +193,68 @@ dialog.dlg::backdrop{background:rgba(0,0,0,.45)}
 </section>
 
 <div id="appView" hidden>
-<header class="band"><div class="wrap">
-  <div style="flex:1 1 320px">
-    <div class="titlerow"><h1>Boktipset</h1><button class="menu" id="menuBtn" aria-label="Meny">⋯</button></div>
-    <p class="sub">Berätta vad du gillar, vilka författare du följer och hur du vill att böcker ska vara skrivna. Boktipset letar fram nästa bok till hyllan.</p>
+<header class="top band"><div class="wrap topin"><h1 id="viewTitle">Tips</h1><span class="syncs" id="saveStatus"></span></div></header>
+
+<!-- Tips -->
+<section class="view band" id="view-tips"><div class="wrap">
+  <div class="tipsbar">
+    <select id="genre" aria-label="Avgränsa"><option value="">Alla genrer</option><option>Skönlitteratur</option><option>Deckare och spänning</option><option>Fantasy och science fiction</option><option>Facklitteratur</option><option>Bara svenska och nordiska</option></select>
+    <button class="pri" id="go">Ge mig tips</button>
   </div>
-  <form class="search" id="searchForm" role="search"><div class="sbox"><input id="q" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sugg" aria-label="Sök författare eller bok" placeholder="Sök författare eller bok"><ul id="sugg" role="listbox" hidden></ul></div><button class="pri" type="submit" id="qBtn">Sök</button></form>
-</div></header>
-
-<section class="band" id="results" hidden aria-live="polite"><div class="wrap"><div class="res" id="resBox"></div></div></section>
-
-<section class="band shelf" aria-label="Din bokhylla"><div class="wrap">
-  <div class="spines" id="spines"></div>
-  <div class="plank"></div>
-  <div class="count" id="count" style="margin-top:10px"></div>
+  <div class="status" id="tipStatus"></div>
+  <div id="tips"></div>
+  <p class="note">Tipsen kommer från Gemini. Omslag, år och beskrivningar hämtas från Libris och Google Books.</p>
 </div></section>
 
-<main class="band"><div class="wrap">
-  <section class="panel" aria-labelledby="h-taste">
-    <h2 id="h-taste">Din smak</h2>
-    <p class="hint">Ju mer du skriver om varför du gillade en bok, desto träffsäkrare blir tipsen.</p>
+<!-- Hyllan -->
+<section class="view band" id="view-hylla" hidden><div class="wrap">
+  <div class="shelf">
+    <div class="spines" id="spines"></div>
+    <div class="plank"></div>
+    <div class="count" id="count" style="margin-top:10px"></div>
+  </div>
+  <details class="addbox" id="addBox">
+    <summary>+ Lägg till en bok</summary>
     <form id="bookForm">
-      <div class="row2">
-        <div><label for="bTitle">Bok</label><input id="bTitle" required placeholder="t.ex. Kallocain"></div>
-        <div><label for="bAuthor">Författare</label><input id="bAuthor" placeholder="t.ex. Karin Boye"></div>
-      </div>
-      <label for="bWhy">Vad gillade du med den?</label>
-      <input id="bWhy" placeholder="t.ex. kylig stämning, korta kapitel">
+      <label for="bTitle">Bok</label><input id="bTitle" required placeholder="t.ex. Kallocain">
+      <label for="bAuthor">Författare</label><input id="bAuthor" placeholder="t.ex. Karin Boye">
+      <label for="bWhy">Vad gillade du med den?</label><input id="bWhy" placeholder="t.ex. kylig stämning, korta kapitel">
       <div class="actions"><button class="pri" type="submit">Lägg på hyllan</button></div>
     </form>
-    <ul class="books" id="books"></ul>
+    <p class="hint" style="margin:8px 0 0">Tips: sök på boken under Sök så får du rätt titel och omslag.</p>
+  </details>
+  <ul class="shelflist" id="books"></ul>
+</div></section>
 
-    <div class="sect">
-      <label for="aIn" style="margin-top:0">Favoritförfattare</label>
-      <form class="inline" id="authorForm"><input id="aIn" placeholder="t.ex. Kerstin Ekman"><button type="submit">Lägg till</button></form>
-      <div class="chips" id="authors"></div>
-    </div>
+<!-- Sök -->
+<section class="view band" id="view-sok" hidden><div class="wrap">
+  <form class="search" id="searchForm" role="search"><div class="sbox"><input id="q" type="search" enterkeyhint="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sugg" aria-label="Sök författare eller bok" placeholder="Författare eller bok"><ul id="sugg" role="listbox" hidden></ul></div><button class="pri" type="submit" id="qBtn">Sök</button></form>
+  <div id="results" aria-live="polite"><div id="resBox"></div></div>
+</div></section>
 
-    <div class="sect">
-      <label for="style" style="margin-top:0">Skrivstil du tycker om</label>
-      <textarea id="style" placeholder="t.ex. avskalad prosa, starka miljöer, långsamt tempo, lite mörk humor. Inget för utdraget."></textarea>
-      <div class="status" id="saveStatus"></div>
-    </div>
-  </section>
+<!-- Profil -->
+<section class="view band" id="view-profil" hidden><div class="wrap">
+  <div class="panel">
+    <h2>Din smak</h2>
+    <label for="aIn">Favoritförfattare</label>
+    <form class="inline" id="authorForm"><input id="aIn" placeholder="t.ex. Kerstin Ekman"><button type="submit">Lägg till</button></form>
+    <div class="chips" id="authors"></div>
+    <label for="style" style="margin-top:18px">Skrivstil du tycker om</label>
+    <textarea id="style" placeholder="t.ex. avskalad prosa, starka miljöer, långsamt tempo, lite mörk humor. Inget för utdraget."></textarea>
+  </div>
+  <div class="panel" id="settings"></div>
+</div></section>
 
-  <section aria-labelledby="h-tips">
-    <div class="tipshead">
-      <div><h2 id="h-tips">Tips till dig</h2><p class="hint" style="margin:0">Markera förslagen så lär sig nästa omgång.</p></div>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-        <select id="genre" aria-label="Avgränsa" style="width:auto"><option value="">Alla genrer</option><option>Skönlitteratur</option><option>Deckare och spänning</option><option>Fantasy och science fiction</option><option>Facklitteratur</option><option>Bara svenska och nordiska</option></select>
-        <button class="pri" id="go">Ge mig tips</button>
-      </div>
-    </div>
-    <div class="status" id="tipStatus"></div>
-    <div id="tips"></div>
-    <p class="note">Tipsen kommer från Claude. Titlar, år, omslag och beskrivningar hämtas från Libris och Google Books när du öppnar en bok.</p>
-  </section>
-</div></main>
+<nav class="tabbar" aria-label="Huvudmeny">
+  <button data-tab="tips" aria-current="page"><span class="ti">✨</span>Tips</button>
+  <button data-tab="hylla"><span class="ti">📚</span>Hyllan</button>
+  <button data-tab="sok"><span class="ti">🔍</span>Sök</button>
+  <button data-tab="profil"><span class="ti">👤</span>Profil</button>
+</nav>
 </div>
 
 <dialog id="bokDlg" class="dlg" aria-labelledby="bokH"><div id="bokBody"></div></dialog>
-<dialog id="menuDlg" class="dlg" aria-label="Meny"><div id="menuBody"></div></dialog>
+<dialog id="menuDlg" class="dlg" aria-label="Lösenord"><div id="menuBody"></div></dialog>
 
 <script src="vendor/supabase-2.45.4.js"></script>
 <script type="module" src="app.js"></script>

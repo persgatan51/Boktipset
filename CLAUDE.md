@@ -13,7 +13,9 @@
 
 ## Bokdata: API först, AI sist
 - Edge function `boktipset-libris` (verify_jwt=false, publik läsdata) i `supabase/functions/boktipset-libris/`. Det är en MCP-server (JSON-RPC `tools/call`) med verktygen `forfattare_bibliografi`, `sok_bok`, `bok_detaljer`. Appen anropar den med POST. Den används också som custom connector "Boktipset Libris" i claude.ai.
-  - Libris Xsearch + Libris XL (serie, förlag, sidor, förlagsbeskrivning) och Google Books (beskrivning, omslag, genre, betyg) via edge-secret `GOOGLE_BOOKS_KEY`.
+  - `bok_detaljer`: **Google Books går först** (Fredriks önskemål: bättre beskrivningar och omslag). Den väljer bästa utgåvan bland ISBN-, titel+författare- och fritextträffar. Libris XL fyller luckor och ger serie (letar själv upp Libris-id om det saknas). `omslag_url` (liten) och `omslag_stor` (`fife=w600-h900`). Appen skickar `bilddata:false`; utan den bäddas omslaget in som data-URL (för gamla artifacten). Edge-secret `GOOGLE_BOOKS_KEY`.
+  - `forfattare_bibliografi` och `sok_bok` använder Libris (Xsearch + XL).
+- Kategorier: Dark-temat "Kväll" (DM Serif Display, bärnstensgul accent), flikar längst ner (Tips/Hyllan/Sök/Profil).
 - Gemini (gratisnivån) anropas direkt från appen med användarens nyckel (`state.geminiKey`, läggs in under ⋯). Används till boktipsen och bara som sista utväg för bokinfo: komplettera serie/typ/kort beskrivning på författarsidan, beskrivning när Libris och Google saknar, författarlista när Libris inte hittar något. Modellordning i `GEMINI_MODELS` (samma som Skivbacken/Zeno).
 - Edge function `boktipset-ai` är en avstängd stub (svarar 410). Tabellen `bt_ai_access` används inte.
 

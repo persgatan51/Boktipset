@@ -145,33 +145,61 @@ function parseSerie(raw: string): { serie: string; del: number | null } {
 
 const stripHtml = (h: string) => h.replace(/<br\s*\/?>/gi, "\n").replace(/<\/p>\s*<p>/gi, "\n\n").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim();
 
+// Google Books: hämta kandidater (ISBN, titel+författare, fritext) och välj den bästa utgåvan.
 async function googleBooks(isbns: string[], titel?: string, forf?: string) {
   const key = Deno.env.get("GOOGLE_BOOKS_KEY");
   if (!key) return null;
-  const qs = [...new Set(isbns)].slice(0, 6).map((i) => `isbn:${i}`);
-  if (titel) qs.push(`intitle:"${titel}"${forf ? ` inauthor:"${forf}"` : ""}`);
-  const out: any = { beskrivning: null, sidor: null, kategorier: [], betyg: null, antal_betyg: null, omslag_url: null, google: null };
+  const qs = [...new Set(isbns)].slice(0, 4).map((i) => `isbn:${i}`);
+  if (titel) qs.push(`intitle:"${titel}"${forf ? ` inauthor:"${forf}"` : ""}`, `${titel} ${forf ?? ""}`.trim());
   const tn = titel ? norm(titel) : "";
-  for (const q of qs) {
+  const an = forf ? norm(forf).split(" ").pop() ?? "" : "";
+  const cands = new Map<string, any>();
+  await Promise.all(qs.map(async (q, qi) => {
     try {
-      const r = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&maxResults=10&key=${key}`);
-      if (!r.ok) continue;
+      const r = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&maxResults=10&printType=books&key=${key}`);
+      if (!r.ok) return;
       const j = await r.json();
       for (const x of (j.items ?? [])) {
         const it = x.volumeInfo ?? {};
-        if (q.startsWith("intitle") && tn && norm(String(it.title ?? "")) !== tn) continue;
-        if (!out.beskrivning && it.description) out.beskrivning = stripHtml(String(it.description));
-        if (!out.sidor && it.pageCount) out.sidor = it.pageCount;
-        if (!out.kategorier.length && Array.isArray(it.categories)) out.kategorier = it.categories;
-        if (out.betyg == null && it.averageRating) { out.betyg = it.averageRating; out.antal_betyg = it.ratingsCount ?? null; }
-        const img = String(it.imageLinks?.thumbnail ?? it.imageLinks?.smallThumbnail ?? "").replace(/^http:/, "https:").replace(/&edge=curl/, "");
-        if (!out.omslag_url && img) out.omslag_url = img;
-        if (!out.google && typeof it.infoLink === "string") out.google = it.infoLink.replace(/^http:/, "https:");
+        const t = norm(String(it.title ?? ""));
+        const au = (it.authors ?? []).map((y: string) => norm(y)).join(" ");
+        let sc = 0;
+        if (qi < qs.length - (titel ? 2 : 0)) sc += 6; // ISBN-träff
+        if (tn && t === tn) sc += 6; else if (tn && (t.includes(tn) || tn.includes(t))) sc += 2; else if (tn) sc -= 6;
+        if (an && au.includes(an)) sc += 4; else if (an) sc -= 3;
+        if (it.description) sc += 3;
+        if (it.imageLinks?.thumbnail) sc += 3;
+        if (it.language === "sv") sc += 1;
+        if (it.pageCount) sc += 1;
+        const prev = cands.get(x.id);
+        if (!prev || prev.sc < sc) cands.set(x.id, { sc, id: x.id, it });
       }
     } catch (_) { /* nästa */ }
-    if (out.beskrivning && out.omslag_url) break;
-  }
-  return out.google ? out : null;
+  }));
+  const list = [...cands.values()].filter((c) => c.sc > 0).sort((a, b) => b.sc - a.sc);
+  if (!list.length) return null;
+  const best = list[0].it;
+  const same = list.filter((c) => !tn || norm(String(c.it.title ?? "")) === tn).map((c) => c.it);
+  const pick = (f: (it: any) => any) => { for (const it of [best, ...same]) { const v = f(it); if (v) return v; } return null; };
+  const img = pick((it) => it.imageLinks?.thumbnail ?? it.imageLinks?.smallThumbnail);
+  const imgUrl = img ? String(img).replace(/^http:/, "https:").replace(/&edge=curl/, "") : null;
+  return {
+    titel: best.title ?? null,
+    undertitel: best.subtitle ?? null,
+    forfattare: (best.authors ?? []).join(", ") || null,
+    forlag: pick((it) => it.publisher),
+    ar: pick((it) => String(it.publishedDate ?? "").slice(0, 4)),
+    sidor: pick((it) => it.pageCount),
+    sprak: best.language ?? null,
+    kategorier: pick((it) => Array.isArray(it.categories) ? it.categories : null) ?? [],
+    beskrivning: (() => { const d = pick((it) => it.description); return d ? stripHtml(String(d)) : null; })(),
+    betyg: pick((it) => it.averageRating),
+    antal_betyg: pick((it) => it.ratingsCount),
+    isbn: (best.industryIdentifiers ?? []).map((x: any) => String(x.identifier)).filter((x: string) => /^\d{9}[\dX](\d{3})?$/.test(x)),
+    omslag_url: imgUrl,
+    omslag_stor: imgUrl ? imgUrl.replace(/&zoom=\d/, "") + "&fife=w600-h900" : null,
+    google: typeof best.infoLink === "string" ? best.infoLink.replace(/^http:/, "https:") : null,
+  };
 }
 
 async function dataUrl(u: string): Promise<string | null> {
@@ -187,22 +215,49 @@ async function dataUrl(u: string): Promise<string | null> {
   } catch (_) { return null; }
 }
 
+// Bokdetaljer: Google Books först (bäst beskrivningar och omslag), Libris fyller luckor och ger serie.
 async function bokDetaljer(a: any) {
   const id = String(a.id ?? "");
-  const out: any = id ? await librisPost(id) : { titel: a.titel ?? null, isbn: [] };
-  const isbns = [...(out.isbn ?? []), ...(Array.isArray(a.isbn) ? a.isbn.map(String) : [])];
-  const g = await googleBooks(isbns, a.titel || out.titel, a.forfattare);
-  out.kallor = ["Libris"];
-  out.beskrivning_kalla = out.beskrivning ? "Libris" : null;
+  const isbnIn = Array.isArray(a.isbn) ? a.isbn.map(String) : [];
+  if (!a.titel && !isbnIn.length && id) {
+    // Bara id: hämta Libris först och sök sedan i Google med dess titel och ISBN
+    const l = await librisPost(id).catch(() => null);
+    return merge(l, await googleBooks(l?.isbn ?? [], l?.titel ?? undefined, a.forfattare), a);
+  }
+  const [lib, g] = await Promise.all([
+    (async () => {
+      let lid = id;
+      if (!lid && a.titel) {
+        // Inget Libris-id: leta upp boken i Libris för serie och svenska uppgifter
+        try {
+          const tn = norm(String(a.titel));
+          const s = await sokBok(`${a.titel} ${a.forfattare ?? ""}`.trim());
+          lid = String(s.traffar.find((h: any) => norm(String(h.titel ?? "")) === tn)?.id ?? "");
+        } catch (_) { /* ingen träff */ }
+      }
+      return lid ? librisPost(lid).catch(() => null) : null;
+    })(),
+    googleBooks(isbnIn, a.titel, a.forfattare),
+  ]);
+  return merge(lib, g, a);
+}
+
+async function merge(lib: any, g: any, a: any) {
+  const out: any = { titel: a.titel ?? lib?.titel ?? null, isbn: [] as string[], kallor: [] as string[] };
   if (g) {
     out.kallor.push("Google Books");
-    if (!out.beskrivning && g.beskrivning) { out.beskrivning = g.beskrivning; out.beskrivning_kalla = "Google Books"; }
-    if (!out.sidor && g.sidor) out.sidor = g.sidor;
-    out.kategorier = g.kategorier;
-    out.betyg = g.betyg; out.antal_betyg = g.antal_betyg;
-    out.google = g.google;
-    if (g.omslag_url) { out.omslag_url = g.omslag_url; out.omslag = await dataUrl(g.omslag_url); }
+    for (const k of ["undertitel", "forlag", "ar", "sidor", "kategorier", "beskrivning", "betyg", "antal_betyg", "omslag_url", "omslag_stor", "google", "sprak"]) if (g[k] != null) out[k] = g[k];
+    out.isbn = g.isbn ?? [];
+    out.beskrivning_kalla = g.beskrivning ? "Google Books" : null;
   }
+  if (lib) {
+    out.kallor.push("Libris");
+    for (const k of ["undertitel", "forlag", "ort", "ar", "sidor", "upplaga", "libris"]) if (out[k] == null && lib[k] != null) out[k] = lib[k];
+    out.serie = lib.serie; out.serie_del = lib.serie_del;
+    if (!out.beskrivning && lib.beskrivning) { out.beskrivning = lib.beskrivning; out.beskrivning_kalla = "Libris"; }
+    out.isbn = [...new Set([...out.isbn, ...(lib.isbn ?? [])])];
+  }
+  if (a.bilddata !== false && out.omslag_url) out.omslag = await dataUrl(out.omslag_url); // för artifacten (kan inte visa externa bilder)
   out.google_aktiv = !!Deno.env.get("GOOGLE_BOOKS_KEY");
   return out;
 }
@@ -260,7 +315,7 @@ const TOOLS = [
   },
   {
     name: "bok_detaljer",
-    description: "Hämtar detaljer om en bok från Libris och Google Books: förlag, år, sidantal, serie, beskrivning, genre, betyg, ISBN och omslagsbild. Ange id från forfattare_bibliografi eller sok_bok.",
+    description: "Hämtar detaljer om en bok, främst från Google Books (Libris fyller luckor och ger serie): förlag, år, sidantal, serie, beskrivning, genre, betyg, ISBN och omslagsbild. Ange id från forfattare_bibliografi eller sok_bok.",
     inputSchema: { type: "object", properties: { id: { type: "string", description: "Libris-id, t.ex. 'h24nbbkgfnhlsp61'" }, isbn: { type: "array", items: { type: "string" }, description: "Kända ISBN för verket (valfritt)" }, titel: { type: "string", description: "Titel, om id saknas" }, forfattare: { type: "string", description: "Författare (valfritt)" } } },
     annotations: { readOnlyHint: true, openWorldHint: true },
   },
@@ -279,7 +334,7 @@ async function rpc(msg: any): Promise<any | null> {
   if (id === undefined || id === null) return null;
   switch (method) {
     case "initialize":
-      return ok({ protocolVersion: params?.protocolVersion ?? "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "boktipset-libris", version: "1.5.0" } });
+      return ok({ protocolVersion: params?.protocolVersion ?? "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "boktipset-libris", version: "1.6.0" } });
     case "ping": return ok({});
     case "tools/list": return ok({ tools: TOOLS });
     case "tools/call": {

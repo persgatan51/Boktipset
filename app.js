@@ -1,9 +1,14 @@
 // Boktipset – app.js (ES-modul, inget byggsteg)
 import CONFIG from './config.js';
 
-const WEB_VERSION = '1.2.0';
+const WEB_VERSION = '1.3.0';
 // Ändringslogg (nyast överst). Uppdatera vid varje ändring som märks för användaren.
 const CHANGELOG = [
+  { v: '1.3.0', d: '2026-12-09', t: 'Bokinfo från Google Books', p: [
+    'Beskrivning, förlag, utgivningsår, sidantal, genre och betyg hämtas nu i första hand från Google Books.',
+    'Större och skarpare omslag i bokrutan.',
+    'Libris används som reserv och för att visa vilken serie boken ingår i.'
+  ] },
   { v: '1.2.0', d: '2026-12-09', t: 'Kvällsläge', p: [
     'Nytt mörkt utseende med bärnstensgul accent och typsnittet DM Serif Display.',
     'Snyggare bokomslag med rygg och skugga. Böcker utan omslag får ett eget omslag med titeln.',
@@ -80,6 +85,7 @@ async function loadProfile() {
     r.feedback = Object.assign({}, local.feedback, r.feedback);
     if (!r.geminiKey && local.geminiKey) r.geminiKey = local.geminiKey;
   }
+  for (const k of Object.keys(r.covers || {})) if (!r.covers[k]) delete r.covers[k]; // försök igen med omslag som saknades
   state = r; loaded = true; render();
   if (!data || local) save();
 }
@@ -152,7 +158,7 @@ function queueCover(t, a) {
 function pumpCovers() {
   while (cactive < 2 && cq.length) {
     const { t, a, k } = cq.shift(); cactive++;
-    libris('bok_detaljer', { titel: String(t), forfattare: String(a || '') })
+    libris('bok_detaljer', { titel: String(t), forfattare: String(a || ''), bilddata: false })
       .then(p => safeUrl(p?.omslag_url) || '').catch(() => null)
       .then(u => {
         cactive--;
@@ -389,35 +395,31 @@ let curBook = null, bokSeq = 0;
 const drow = (k, v) => v ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : '';
 function drawBook(status) {
   const info = curBook; if (!info) return;
-  const img = safeImg(info.omslag_url) || safeImg(info.omslag);
+  const img = safeImg(info.omslag_stor) || safeImg(info.omslag_url);
   const cov = img ? `<img class="cover" alt="Omslag: ${esc(info.titel)}" src="${esc(img)}" referrerpolicy="no-referrer">` : '';
   const desc = info.beskrivning ? `<p class="desc">${esc(info.beskrivning)}</p><p class="note" style="margin-top:0">Beskrivning från ${esc(info.beskrivning_kalla || 'Libris')}.</p>`
     : info.gemini ? `<p class="desc">${esc(info.gemini)}</p><p class="note" style="margin-top:0">Beskrivning från Gemini (hittades inte i Libris eller Google Books).</p>`
     : info.om ? `<p class="desc">${esc(info.om)}</p>` : '';
-  $('bokBody').innerHTML = `<div class="reshead"><div class="bhead">${cov}<div><h2 id="bokH">${esc(info.titel)}</h2><div class="by">${esc(info.forfattare || '')}${info.ar ? ' · ' + esc(info.ar) : ''}${info.kommande ? ' · kommande' : ''}</div></div></div><button class="x" data-dclose="1" aria-label="Stäng">×</button></div><dl>${drow('Serie', info.serie ? info.serie + (info.serie_del ? ', del ' + info.serie_del : '') : '')}${drow('Förlag', info.forlag)}${drow('Sidor', info.sidor)}${drow('Typ', info.sort)}${drow('Genre', (Array.isArray(info.kategorier) ? info.kategorier : []).join(', '))}${drow('Betyg', info.betyg ? `${info.betyg} av 5${info.antal_betyg ? ' (' + info.antal_betyg + ' betyg på Google Books)' : ''}` : '')}${drow('Medförfattare', info.med)}${drow('ISBN', (info.isbn || []).slice(0, 3).join(', '))}</dl>${desc}${status ? `<p class="status">${esc(status)}</p>` : ''}<div class="actions"><button data-dadd="1" class="${inShelf(info.titel) ? 'done' : ''}">${inShelf(info.titel) ? 'På hyllan ✓' : 'Lägg på hyllan'}</button><button data-dlike="1">Liknande böcker</button>${info.forfattare ? `<button data-dauthor="1">Alla böcker av ${esc(info.forfattare)}</button>` : ''}${safeUrl(info.libris) ? `<a href="${esc(info.libris)}" target="_blank" rel="noopener">Visa i Libris</a>` : ''}${safeUrl(info.google) ? `<a href="${esc(info.google)}" target="_blank" rel="noopener">Google Books</a>` : ''}</div>`;
+  $('bokBody').innerHTML = `<div class="reshead"><div class="bhead">${cov}<div><h2 id="bokH">${esc(info.titel)}</h2>${info.undertitel ? `<div class="by">${esc(info.undertitel)}</div>` : ''}<div class="by">${esc(info.forfattare || '')}${info.ar ? ' · ' + esc(info.ar) : ''}${info.kommande ? ' · kommande' : ''}</div></div></div><button class="x" data-dclose="1" aria-label="Stäng">×</button></div><dl>${drow('Serie', info.serie ? info.serie + (info.serie_del ? ', del ' + info.serie_del : '') : '')}${drow('Förlag', info.forlag)}${drow('Sidor', info.sidor)}${drow('Typ', info.sort)}${drow('Genre', (Array.isArray(info.kategorier) ? info.kategorier : []).join(', '))}${drow('Betyg', info.betyg ? `${info.betyg} av 5${info.antal_betyg ? ' (' + info.antal_betyg + ' betyg på Google Books)' : ''}` : '')}${drow('Medförfattare', info.med)}${drow('ISBN', (info.isbn || []).slice(0, 3).join(', '))}</dl>${desc}${status ? `<p class="status">${esc(status)}</p>` : ''}<div class="actions"><button data-dadd="1" class="${inShelf(info.titel) ? 'done' : ''}">${inShelf(info.titel) ? 'På hyllan ✓' : 'Lägg på hyllan'}</button><button data-dlike="1">Liknande böcker</button>${info.forfattare ? `<button data-dauthor="1">Alla böcker av ${esc(info.forfattare)}</button>` : ''}${safeUrl(info.libris) ? `<a href="${esc(info.libris)}" target="_blank" rel="noopener">Visa i Libris</a>` : ''}${safeUrl(info.google) ? `<a href="${esc(info.google)}" target="_blank" rel="noopener">Google Books</a>` : ''}</div>`;
 }
 async function openBook(b) {
   const seq = ++bokSeq, d = $('bokDlg');
   curBook = { ...b }; const info = curBook;
-  drawBook('Hämtar information från Libris och Google Books…');
+  drawBook('Hämtar information från Google Books…');
   if (!d.open) { try { d.showModal(); } catch (e) { d.setAttribute('open', ''); } }
-  let id = info.id;
   try {
-    if (!id) {
-      const r = await libris('sok_bok', { fraga: `${info.titel} ${info.forfattare || ''}`.trim() });
-      const h = (r?.traffar || []).find(x => x && norm(x.titel) === norm(info.titel));
-      if (h?.id) id = String(h.id);
-    }
-    const inp = { titel: String(info.titel || ''), forfattare: String(info.forfattare || '') };
-    if (id) inp.id = id;
+    const inp = { titel: String(info.titel || ''), forfattare: String(info.forfattare || ''), bilddata: false };
+    if (info.id) inp.id = String(info.id);
     if ((info.isbn || []).length) inp.isbn = info.isbn.slice(0, 5).map(String);
     const p = await libris('bok_detaljer', inp);
     if (p && typeof p === 'object') {
-      for (const k of ['forlag', 'sidor', 'beskrivning', 'libris', 'google', 'omslag_url', 'omslag', 'beskrivning_kalla', 'betyg', 'antal_betyg']) if (p[k] && !info[k]) info[k] = String(p[k]);
+      // Google Books går först: dess uppgifter ersätter det vi hade från listan
+      for (const k of ['undertitel', 'forlag', 'sidor', 'beskrivning', 'beskrivning_kalla', 'betyg', 'antal_betyg', 'libris', 'google', 'omslag_url', 'omslag_stor']) if (p[k]) info[k] = String(p[k]);
+      if (p.ar) info.ar = String(p.ar);
       if (Array.isArray(p.kategorier)) info.kategorier = p.kategorier.map(String);
       if (p.serie && !info.serie) { info.serie = String(p.serie); info.serie_del = Number(p.serie_del) || null; }
-      if (!(info.isbn || []).length && Array.isArray(p.isbn)) info.isbn = p.isbn;
-      if (!info.ar && p.ar) info.ar = String(p.ar);
+      if (Array.isArray(p.isbn) && p.isbn.length) info.isbn = p.isbn;
+      if (p.omslag_url) { state.covers = state.covers || {}; state.covers[ckey(info.titel, info.forfattare)] = p.omslag_url; }
     }
   } catch (e) { }
   if (seq !== bokSeq) return;

@@ -1,0 +1,21 @@
+# Boktipset – anteckningar för Claude
+
+- Ägare: Fredrik (persgatan51). Svara och skriv på svenska. Fredrik är ofta på mobilen: steg hen själv måste göra ska vara få och mobilvänliga.
+- **Inga pull requests.** Committa och pusha direkt till `main` när ändringen är klar och kontrollerad (Vercel publicerar då direkt).
+- **Uppdatera `CHANGELOG` och `WEB_VERSION` överst i `app.js` vid varje ändring som användaren märker** (visas under ⋯ → Vad är nytt). Höj `CACHE` i `sw.js` och lägg nya filer i `SHELL`.
+- **Inga betaltjänster.** Fredrik vill inte betala för AI eller API:er (som i hens andra appar).
+
+## Arkitektur (samma upplägg som PT-kingen)
+- Statisk PWA utan byggsteg: `index.html` (markup + CSS), `app.js` (ES-modul), `config.js` (publika Supabase-värden), `sw.js` (app-skal i cache, nät först med 3,5 s tidsgräns), `manifest.webmanifest`, `icons/`. supabase-js ligger lokalt i `vendor/`.
+- Hosting: Vercel, kopplat till `main`.
+- Backend: Supabase-projekt `qgwhualdscphhwvfwvbd` (samma som PT-kingen, så samma konto/inloggning med e-post + lösenord). Schema i `supabase/migrations/`.
+- Data: `public.bt_profiles` (en rad per användare, `data` jsonb med `books`, `authors`, `style`, `tips`, `analysis`, `feedback`, `recent`, `geminiKey`). RLS: bara egen rad. Speglas i localStorage (`bt-state-<uid>`).
+
+## Bokdata: API först, AI sist
+- Edge function `boktipset-libris` (verify_jwt=false, publik läsdata) i `supabase/functions/boktipset-libris/`. Det är en MCP-server (JSON-RPC `tools/call`) med verktygen `forfattare_bibliografi`, `sok_bok`, `bok_detaljer`. Appen anropar den med POST. Den används också som custom connector "Boktipset Libris" i claude.ai.
+  - Libris Xsearch + Libris XL (serie, förlag, sidor, förlagsbeskrivning) och Google Books (beskrivning, omslag, genre, betyg) via edge-secret `GOOGLE_BOOKS_KEY`.
+- Gemini (gratisnivån) anropas direkt från appen med användarens nyckel (`state.geminiKey`, läggs in under ⋯). Används till boktipsen och bara som sista utväg för bokinfo: komplettera serie/typ/kort beskrivning på författarsidan, beskrivning när Libris och Google saknar, författarlista när Libris inte hittar något. Modellordning i `GEMINI_MODELS` (samma som Skivbacken/Zeno).
+- Edge function `boktipset-ai` är en avstängd stub (svarar 410). Tabellen `bt_ai_access` används inte.
+
+## Testa
+- Sidan kräver inloggning. Libris-funktionen kan testas med `GET …/functions/v1/boktipset-libris?namn=Pascal%20Engman`.

@@ -1,9 +1,14 @@
 // Boktipset – app.js (ES-modul, inget byggsteg)
 import CONFIG from './config.js';
 
-const WEB_VERSION = '1.1.0';
+const WEB_VERSION = '1.2.0';
 // Ändringslogg (nyast överst). Uppdatera vid varje ändring som märks för användaren.
 const CHANGELOG = [
+  { v: '1.2.0', d: '2026-12-09', t: 'Kvällsläge', p: [
+    'Nytt mörkt utseende med bärnstensgul accent och typsnittet DM Serif Display.',
+    'Snyggare bokomslag med rygg och skugga. Böcker utan omslag får ett eget omslag med titeln.',
+    'Hyllan har fått riktigare bokryggar och en hylla i trä.'
+  ] },
   { v: '1.1.0', d: '2026-12-09', t: 'Nytt utseende för mobilen', p: [
     'Flikar längst ner: Tips, Hyllan, Sök och Profil.',
     'Omslag på tipsen och i hyllan, hämtade från Google Books.',
@@ -136,9 +141,9 @@ const ckey = (t, a) => norm(t) + '|' + norm(a);
 function coverHtml(t, a) {
   const k = ckey(t, a), u = safeUrl(state.covers?.[k]);
   if (!(k in (state.covers || {}))) queueCover(t, a);
-  return u ? `<img class="mini" alt="" loading="lazy" referrerpolicy="no-referrer" data-ck="${esc(k)}" src="${esc(u)}">`
-    : `<div class="mini" data-ck="${esc(k)}" style="background:${col(t + a)}"></div>`;
+  return `<span class="cv" data-ck="${esc(k)}">${u ? `<img alt="" loading="lazy" referrerpolicy="no-referrer" src="${esc(u)}">` : phHtml(t, a)}</span>`;
 }
+const phHtml = (t, a) => `<span class="ph" style="background-color:${col(t + a)}"><b>${esc(t)}</b><i>${esc(String(a || '').split(' ').slice(-1)[0])}</i></span>`;
 const cq = [], cpending = new Set(); let cactive = 0;
 function queueCover(t, a) {
   const k = ckey(t, a); if (cpending.has(k)) return;
@@ -153,10 +158,10 @@ function pumpCovers() {
         cactive--;
         if (u !== null) {
           state.covers = state.covers || {}; state.covers[k] = u;
-          if (u) document.querySelectorAll(`[data-ck="${CSS.escape(k)}"]`).forEach(el => {
+          if (u) document.querySelectorAll(`.cv[data-ck="${CSS.escape(k)}"]`).forEach(el => {
             const img = document.createElement('img');
-            Object.assign(img, { className: 'mini', alt: '', loading: 'lazy', referrerPolicy: 'no-referrer', src: u }); img.dataset.ck = k;
-            el.replaceWith(img);
+            Object.assign(img, { alt: '', loading: 'lazy', referrerPolicy: 'no-referrer', src: u });
+            img.onload = () => el.replaceChildren(img);
           });
           clearTimeout(coverSave); coverSave = setTimeout(save, 3000);
         }

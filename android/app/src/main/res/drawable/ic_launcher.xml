@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path android:fillColor="#121418" android:pathData="M0,0h512v512h-512z" />
+    <!-- Uppslagen bok i bärnstensgult -->
+    <path android:fillColor="#00000000" android:strokeColor="#E3A94E" android:strokeWidth="26"
+        android:strokeLineJoin="round"
+        android:pathData="M256,170c-40,-30 -100,-36 -150,-22v200c50,-14 110,-8 150,22c40,-30 100,-36 150,-22v-200c-50,-14 -110,-8 -150,22z" />
+    <path android:fillColor="#00000000" android:strokeColor="#E3A94E" android:strokeWidth="26"
+        android:pathData="M256,170v200" />
+</vector>

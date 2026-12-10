@@ -1,13 +1,14 @@
 # Boktipset – anteckningar för Claude
 
 - Ägare: Fredrik (persgatan51). Svara och skriv på svenska. Fredrik är ofta på mobilen: steg hen själv måste göra ska vara få och mobilvänliga.
-- **Inga pull requests.** Committa och pusha direkt till `main` när ändringen är klar och kontrollerad (Vercel publicerar då direkt).
+- **Inga pull requests.** Committa och pusha direkt till `main` när ändringen är klar och kontrollerad (GitHub Pages publicerar då inom någon minut).
 - **Uppdatera `CHANGELOG` och `WEB_VERSION` överst i `app.js` vid varje ändring som användaren märker** (visas under ⋯ → Vad är nytt). Höj `CACHE` i `sw.js` och lägg nya filer i `SHELL`.
 - **Inga betaltjänster.** Fredrik vill inte betala för AI eller API:er (som i hens andra appar).
 
 ## Arkitektur (samma upplägg som PT-kingen)
 - Statisk PWA utan byggsteg: `index.html` (markup + CSS), `app.js` (ES-modul), `config.js` (publika Supabase-värden), `sw.js` (app-skal i cache, nät först med 3,5 s tidsgräns), `manifest.webmanifest`, `icons/`. supabase-js ligger lokalt i `vendor/`.
-- Hosting: Vercel, kopplat till `main`.
+- Hosting: GitHub Pages från `main` (rot), https://persgatan51.github.io/Boktipset/ – samma som Nytt att se. (Vercel användes först, boktipset.vercel.app, men Fredrik vill ha allt på GitHub.)
+- Android-app: tunt WebView-skal i `android/` (Kotlin) som visar Pages-sidan. GitHub Actions (`.github/workflows/android.yml`) bygger APK vid ändringar under `android/` och lägger den på releasen `app` (boktipset.apk). Bakåtknappen anropar `window.__back()` i app.js.
 - Backend: Supabase-projekt `qgwhualdscphhwvfwvbd` (samma som PT-kingen, så samma konto/inloggning med e-post + lösenord). Schema i `supabase/migrations/`.
 - Data: `public.bt_profiles` (en rad per användare, `data` jsonb med `books`, `authors`, `style`, `tips`, `analysis`, `feedback`, `recent`, `geminiKey`). RLS: bara egen rad. Speglas i localStorage (`bt-state-<uid>`).
 

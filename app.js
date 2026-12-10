@@ -1,9 +1,13 @@
 // Boktipset – app.js (ES-modul, inget byggsteg)
 import CONFIG from './config.js';
 
-const WEB_VERSION = '1.3.0';
+const WEB_VERSION = '1.4.0';
 // Ändringslogg (nyast överst). Uppdatera vid varje ändring som märks för användaren.
 const CHANGELOG = [
+  { v: '1.4.0', d: '2026-12-10', t: 'Android-app', p: [
+    'Boktipset finns nu som Android-app, på samma sätt som Nytt att se. Appen publiceras från GitHub.',
+    'Bakåtknappen på telefonen stänger öppna rutor och går sedan tillbaka till Tips.'
+  ] },
   { v: '1.3.0', d: '2026-12-09', t: 'Bokinfo från Google Books', p: [
     'Beskrivning, förlag, utgivningsår, sidantal, genre och betyg hämtas nu i första hand från Google Books.',
     'Större och skarpare omslag i bokrutan.',
@@ -188,6 +192,14 @@ function showTab(name) {
   try { localStorage.setItem('bt-tab', name); } catch (e) { }
   window.scrollTo(0, 0);
 }
+// Android-appens bakåtknapp: stäng öppen ruta, annars tillbaka till Tips. Returnerar true om något hanterades.
+window.__back = () => {
+  for (const id of ['bokDlg', 'menuDlg']) { const d = $(id); if (d && d.open) { d.close(); return true; } }
+  const cur = localStorage.getItem('bt-tab') || 'tips';
+  if (!$('appView') || $('appView').hidden) return false;
+  if (cur !== 'tips') { showTab('tips'); return true; }
+  return false;
+};
 document.querySelector('.tabbar').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) showTab(b.dataset.tab); });
 
 /* ---------- hylla och smak ---------- */

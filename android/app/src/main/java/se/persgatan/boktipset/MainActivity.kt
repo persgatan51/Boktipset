@@ -6,7 +6,10 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.view.View
+import android.view.WindowInsets
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -54,9 +57,9 @@ class MainActivity : Activity() {
         icon: String = "📡"
     ) = """<!doctype html><html lang="sv"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>$title</title>
-<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#121418;color:#eee8dc;
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0c0b0a;color:#eee8dc;
 font-family:system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box}h1{font-size:1.3rem}p{color:#a39d92}
-a{display:inline-block;margin-top:16px;padding:12px 22px;border-radius:999px;background:#e3a94e;color:#121418;text-decoration:none;font-weight:600}</style>
+a{display:inline-block;margin-top:16px;padding:12px 22px;border-radius:999px;background:#e3a94e;color:#0c0b0a;text-decoration:none;font-weight:600}</style>
 </head><body><main><div style="font-size:3rem">$icon</div><h1>$title</h1>
 <p>$text</p>
 <a href="$START_URL">Försök igen</a></main></body></html>"""
@@ -64,7 +67,7 @@ a{display:inline-block;margin-top:16px;padding:12px 22px;border-radius:999px;bac
     @SuppressLint("SetJavaScriptEnabled")
     private fun createWebView(): WebView {
         val w = WebView(this)
-        w.setBackgroundColor(Color.parseColor("#121418"))
+        w.setBackgroundColor(Color.parseColor("#0c0b0a"))
         w.settings.javaScriptEnabled = true
         w.settings.domStorageEnabled = true
         w.webViewClient = object : WebViewClient() {
@@ -114,6 +117,7 @@ a{display:inline-block;margin-top:16px;padding:12px 22px;border-radius:999px;bac
                 try { view.destroy() } catch (_: Exception) {}
                 web = createWebView()
                 setContentView(web)
+                applyInsets()
                 val now = System.currentTimeMillis()
                 while (restarts.isNotEmpty() && now - restarts.first() > 60_000) restarts.removeFirst()
                 if (restarts.size >= 2) {
@@ -134,12 +138,27 @@ a{display:inline-block;margin-top:16px;padding:12px 22px;border-radius:999px;bac
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         @Suppress("DEPRECATION")
-        window.statusBarColor = Color.parseColor("#121418")
+        window.statusBarColor = Color.parseColor("#0c0b0a")
         @Suppress("DEPRECATION")
-        window.navigationBarColor = Color.parseColor("#121418")
+        window.navigationBarColor = Color.parseColor("#0c0b0a")
+        window.decorView.setBackgroundColor(Color.parseColor("#0c0b0a"))
         web = createWebView()
         setContentView(web)
+        applyInsets()
         if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) loadStart()
+    }
+
+    // Android 15+ ritar appen under status- och navigeringsfältet. Håll sidan innanför dem
+    // och krymp den när tangentbordet är uppe.
+    private fun applyInsets() {
+        if (Build.VERSION.SDK_INT < 30) return
+        web.setOnApplyWindowInsetsListener { v: View, insets: WindowInsets ->
+            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            val ime = insets.getInsets(WindowInsets.Type.ime())
+            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            WindowInsets.CONSUMED
+        }
+        web.requestApplyInsets()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

@@ -1,7 +1,7 @@
 // Boktipset service worker: app-skalet i cache så att appen startar snabbt och utan nät.
 // Höj CACHE vid varje ändring av app-skalet och lägg nya filer i SHELL.
-const CACHE = 'bt-v5';
-const SHELL = ['./', './index.html', './app.js', './config.js', './vendor/supabase-2.45.4.js', './manifest.webmanifest', './icons/icon-192.png'];
+const CACHE = 'bt-v6';
+const SHELL = ['./', './index.html', './app.css', './app.js', './config.js', './vendor/supabase-2.45.4.js', './manifest.webmanifest', './icons/icon-192.png'];
 const FONTS = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//;
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

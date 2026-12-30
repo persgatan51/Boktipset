@@ -1,9 +1,12 @@
 // Boktipset – app.js (ES-modul, inget byggsteg)
 import CONFIG from './config.js';
 
-const WEB_VERSION = '2.0.0';
+const WEB_VERSION = '2.0.1';
 // Ändringslogg (nyast överst). Uppdatera vid varje ändring som märks för användaren.
 const CHANGELOG = [
+  { v: '2.0.1', d: '2026-12-30', t: 'Flikraden går fri', p: [
+    'Android-appen: telefonens navigeringsknappar längst ner och statusraden längst upp ligger inte längre över appen. Kräver att du installerar den nya versionen av Android-appen.'
+  ] },
   { v: '2.0.0', d: '2026-12-10', t: 'Helt ny design', p: [
     'Boktipset är omgjord från grunden för att kännas som en riktig app: ny typografi (Fraunces), varmare mörka färger och en svävande flikrad.',
     'Bokomslagen står i centrum. Tipsen har stora kort med en glöd från omslaget, och det bästa tipset visas först som Toppval.',

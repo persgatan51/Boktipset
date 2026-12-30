@@ -16,6 +16,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 
 /**
  * Appen visar webbappen (GitHub Pages). Länkar till andra sidor (Libris, Google Books …)
@@ -114,10 +115,10 @@ a{display:inline-block;margin-top:16px;padding:12px 22px;border-radius:999px;bac
             // Systemet kan stänga WebViews renderare (t.ex. vid ont om minne). Utan detta dödas hela appen.
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 if (view !== web) return true
+                (view.parent as? FrameLayout)?.removeView(view)
                 try { view.destroy() } catch (_: Exception) {}
                 web = createWebView()
-                setContentView(web)
-                applyInsets()
+                showWeb()
                 val now = System.currentTimeMillis()
                 while (restarts.isNotEmpty() && now - restarts.first() > 60_000) restarts.removeFirst()
                 if (restarts.size >= 2) {
@@ -141,24 +142,30 @@ a{display:inline-block;margin-top:16px;padding:12px 22px;border-radius:999px;bac
         window.statusBarColor = Color.parseColor("#0c0b0a")
         @Suppress("DEPRECATION")
         window.navigationBarColor = Color.parseColor("#0c0b0a")
+        // Ingen halvgenomskinlig platta bakom navigeringsknapparna; bakgrunden är redan mörk.
+        if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         window.decorView.setBackgroundColor(Color.parseColor("#0c0b0a"))
         web = createWebView()
-        setContentView(web)
-        applyInsets()
+        showWeb()
         if (savedInstanceState == null || web.restoreState(savedInstanceState) == null) loadStart()
     }
 
     // Android 15+ ritar appen under status- och navigeringsfältet. Håll sidan innanför dem
-    // och krymp den när tangentbordet är uppe.
-    private fun applyInsets() {
+    // och krymp den när tangentbordet är uppe. Marginalen måste ligga på en behållare:
+    // WebView bryr sig inte om sin egen padding när den ritar sidan.
+    private fun showWeb() {
+        val root = FrameLayout(this)
+        root.addView(web, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        setContentView(root)
         if (Build.VERSION.SDK_INT < 30) return
-        web.setOnApplyWindowInsetsListener { v: View, insets: WindowInsets ->
+        root.setOnApplyWindowInsetsListener { v: View, insets: WindowInsets ->
             val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
             val ime = insets.getInsets(WindowInsets.Type.ime())
             v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
             WindowInsets.CONSUMED
         }
-        web.requestApplyInsets()
+        root.requestApplyInsets()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
